@@ -1,5 +1,7 @@
 import bpy, sys, numpy as np, os
 src, out = sys.argv[-2], sys.argv[-1]
+HAIR_ATLAS = '/home/claude/renders/hair_atlas.png'
+STRAND_CHILDREN = 13   # how many of the groom's child strands to keep per guide (phone budget)
 bpy.ops.wm.open_mainfile(filepath=src, load_ui=False)
 D = bpy.data; S = bpy.context.scene
 arm = D.objects['Female Rig']
@@ -60,7 +62,7 @@ KEEP.append('Eyebrows')
 # the ponytail, which hangs on a 6-bone chain so it swings. Light on phones (~20k triangles for all the hair).
 hobj = D.objects['head']
 for m in hobj.modifiers:
-    if m.type == 'PARTICLE_SYSTEM': m.particle_system.settings.child_percent = 7
+    if m.type == 'PARTICLE_SYSTEM': m.particle_system.settings.child_percent = STRAND_CHILDREN
 dg.update(); he = hobj.evaluated_get(dg)
 hc = mathutils.Vector((0, 0.0, 1.70))   # middle of the skull (world, z up, -y forward)
 def strand(ps, i, npts):
@@ -78,7 +80,7 @@ def _low(ps):
     return min(ps.co_hair(he, particle_no=i, step=n).z for i in range(0, len(ps.particles), max(1, len(ps.particles) // 30)))
 PONY_SYS = min(range(len(he.particle_systems)), key=lambda q: _low(he.particle_systems[q]))
 hv, hf, huv, hsys, roots = [], [], [], [], []
-def ribbon(smp, width, si, twist=0.0, ucol=0):
+def ribbon(smp, width, si, twist=0.0, strip=0):
     seg = len(smp) - 1; base = len(hv)
     for j, c in enumerate(smp):
         d = (smp[min(j + 1, seg)] - smp[max(j - 1, 0)]).normalized()
@@ -87,26 +89,29 @@ def ribbon(smp, width, si, twist=0.0, ucol=0):
         if w.length < 1e-6: w = d.orthogonal()
         w = w.normalized()
         if twist: w = mathutils.Quaternion(d, twist) @ w
-        w = w * width * (1 - 0.55 * (j / seg) ** 1.5)
-        hv.extend([c - w, c + w]); v = j / seg; huv.extend([(ucol, v), (ucol + 0.5, v)]); hsys.extend([si, si])
+        w = w * width * (1 - 0.35 * (j / seg) ** 1.5)
+        hv.extend([c - w, c + w]); v = 1 - j / seg; u0 = (strip + 0.3) / 16; u1 = (strip + 0.7) / 16
+        huv.extend([(u0, v), (u1, v)]); hsys.extend([si, si])
     for j in range(seg):
         a_ = base + 2 * j; hf.append((a_, a_ + 1, a_ + 3, a_ + 2))
 rng_h = np.random.default_rng(3)
+ALL = []   # every strand (with children) for painting the shell
 for si, ps in enumerate(he.particle_systems):
     npts = 2 ** ps.settings.display_step + 1
     total = len(ps.particles) + len(ps.child_particles)
     for i in range(total):
         pts = strand(ps, i, npts)
         L = sum((pts[k + 1] - pts[k]).length for k in range(npts - 1))
-        if L < 0.006: continue
+        if L < 0.004: continue
+        seg = int(min(10, max(2, round(L / 0.02)))); smp, _ = resample(pts, seg)
         roots.append(tuple(pts[0]))
-        seg = int(min(9, max(2, round(L / 0.035))))
-        smp, _ = resample(pts, seg)
-        uc = float(rng_h.integers(0, 2)) * 0.5   # two different strand clumps in the texture
+        shade = int(rng_h.integers(0, 16))
+        wroot = 0.00028 if si != PONY_SYS else 0.00045
         if si == PONY_SYS and smp[0].y > 0.04:
-            ribbon(smp, 0.0028, si, 0.0, uc); ribbon(smp, 0.0028, si, np.pi / 2, 0.5 - uc)   # crossed cards: volume from every side
+            ribbon(smp, wroot, si, 0.0, shade); ribbon(smp, wroot, si, np.pi / 2, shade)
         else:
-            ribbon(smp, 0.0016, si, 0.0, uc)
+            ribbon(smp, wroot, si, 0.0, shade)
+
 hm_ = D.meshes.new('HairStrands'); hm_.from_pydata(hv, [], hf); hm_.update()
 uvl = hm_.uv_layers.new(name='UVMap')
 for poly in hm_.polygons:
@@ -123,26 +128,14 @@ from mathutils.kdtree import KDTree
 kd = KDTree(len(R))
 for i_, r_ in enumerate(R): kd.insert(r_, i_)
 kd.balance()
-drop = [f for f in bmc.faces if kd.find(f.calc_center_median())[2] > 0.006]
+from scipy.spatial import cKDTree
+_rk = cKDTree(np.array(roots))
+drop = [f for f in bmc.faces if len(_rk.query_ball_point(tuple(f.calc_center_median()), 0.006)) < 30]
 bmesh.ops.delete(bmc, geom=drop, context='FACES')
-bmesh.ops.dissolve_degenerate(bmc, edges=bmc.edges, dist=1e-6)
-for _ in range(3):   # pull the edge back under the hair so no hard line shows at the hairline
-    edge_f = [f for f in bmc.faces if any(e.is_boundary for e in f.edges)]
-    bmesh.ops.delete(bmc, geom=edge_f, context='FACES')
-for v in bmc.verts: v.co = v.co + v.normal * 0.0006
+for v in bmc.verts: v.co = v.co + v.normal * 0.0002
 cap_me = D.meshes.new('HairCap'); bmc.to_mesh(cap_me); bmc.free()
 cap = D.objects.new('HairCap', cap_me); S.collection.objects.link(cap)
-dec = cap.modifiers.new('dec', 'DECIMATE'); dec.ratio = 0.45
-bpy.context.view_layer.objects.active = cap
-for o in S.objects: o.select_set(False)
-cap.select_set(True); bpy.ops.object.modifier_apply(modifier='dec')
-# cap UVs: u = across the head (left/right), v = around it from forehead to nape, so painted streaks run front to back
-for l in list(cap_me.uv_layers): cap_me.uv_layers.remove(l)
-cuv = cap_me.uv_layers.new(name='UVMap')
-for poly in cap_me.polygons:
-    for li, vi in zip(poly.loop_indices, poly.vertices):
-        c = cap_me.vertices[vi].co - hc; r = c.length
-        cuv.data[li].uv = (0.5 + np.arcsin(max(-1, min(1, c.x / r))) / np.pi * 3, np.arctan2(c.z, -c.y) / np.pi * 2)
+cap_me.uv_layers.new(name='UVMap')
 cap.parent = arm; cap.matrix_parent_inverse = arm.matrix_world.inverted()
 cap.modifiers.new('Armature', 'ARMATURE').object = arm
 g = cap.vertex_groups.new(name='head'); g.add(range(len(cap_me.vertices)), 1.0, 'REPLACE')
@@ -498,36 +491,17 @@ for o in [D.objects[n] for n in CLOTHES]:
         M[old.name] = mat(o.name.strip('_').split('.')[0] + f'_{i}', img(im.name, 1024) if im else None,
                           color=tuple(bsdf.inputs['Base Color'].default_value), rough=bsdf.inputs['Roughness'].default_value,
                           metal=bsdf.inputs['Metallic'].default_value, alpha_img=alpha, clip=0.5 if alpha else None)
-# hair textures, painted procedurally: many fine anti-aliased strands, dark roots to warmer tips, tapered tips
-def strands_tex(W, H, n, seed, fade_tip=True, bg_alpha=0.0):
-    rng = np.random.default_rng(seed)
-    u = (np.arange(W) + 0.5) / W; v = (np.arange(H) + 0.5) / H
-    A = np.full((H, W), bg_alpha, np.float32); L = np.zeros((H, W), np.float32)
-    for _ in range(n):
-        x0 = rng.uniform(0.04, 0.96); amp = rng.uniform(0.002, 0.012); fr = rng.uniform(1.5, 4.0); ph = rng.uniform(0, 6.3)
-        wdt = rng.uniform(0.6, 1.4) / W; length = rng.uniform(0.7, 1.0); lum = rng.uniform(0.6, 1.4)
-        xc = x0 + amp * np.sin(v * fr * 6.283 + ph)                                   # gently wavy
-        prof = np.exp(-((u[None, :] - xc[:, None]) / wdt) ** 2)
-        if fade_tip: prof *= np.clip((length - v[:, None]) / 0.12, 0, 1)
-        A = np.maximum(A, prof); L = np.maximum(L, prof * lum)
-    return A, np.where(A > 1e-3, L / np.maximum(A, 1e-3), 1.0)
-def hair_rgb(v, lum):
-    root = np.array([0.028, 0.016, 0.010]); tip = np.array([0.070, 0.040, 0.022])
-    return (root + (tip - root) * (v[:, None, None] ** 1.2)) * lum[:, :, None]
-TW, TH = 256, 512
-vv = (np.arange(TH) + 0.5) / TH
-A1, L1 = strands_tex(TW // 2, TH, 70, 11); A2, L2 = strands_tex(TW // 2, TH, 55, 12)
-Acard = np.concatenate([A1, A2], 1); Lcard = np.concatenate([L1, L2], 1)
-Acard = np.clip(Acard * 1.15, 0, 1) * np.clip(vv[:, None] / 0.02, 0.6, 1)
-px_ = np.concatenate([hair_rgb(vv, Lcard), Acard[:, :, None]], 2).astype(np.float32)
-himg = D.images.new('hair_cards', TW, TH, alpha=True); himg.pixels.foreach_set(px_.ravel()); himg.pack()
-hair_o.data.materials.append(mat('Hair', himg, alpha_img=True, clip=0.38, rough=0.7))
-# cap: opaque, streaks only (the cards above give the fine edges)
-Ac, Lc = strands_tex(256, 256, 160, 21, fade_tip=False, bg_alpha=0.0)
-capc = (np.array([0.020, 0.012, 0.008]) + np.array([0.030, 0.018, 0.010]) * (Ac * Lc)[:, :, None])
-cimg = D.images.new('hair_cap', 256, 256, alpha=False)
-cimg.pixels.foreach_set(np.concatenate([capc, np.ones((256, 256, 1))], 2).astype(np.float32).ravel()); cimg.pack()
-cap.data.materials.append(mat('HairCap', cimg, rough=0.9))
+# strand colours: 16 shades of her hair (melanin brown), each darker at the root and warmer toward the tip
+_v = (np.arange(64) + .5) / 64
+_sh = np.random.default_rng(4).choice([0.45, 0.7, 0.9, 1.0, 1.15, 1.4, 1.8], 16)
+_rgb = np.zeros((64, 16, 3), np.float32)
+for c_ in range(16):
+    _rgb[:, c_] = (np.array([0.016, 0.009, 0.006]) + np.array([0.030, 0.018, 0.010]) * (1 - _v)[:, None] ** 1.3) * _sh[c_]   # v=1 root
+_rgb = np.repeat(_rgb, 4, axis=1)
+simg = D.images.new('strand_shades', 64, 64, alpha=False)
+simg.pixels.foreach_set(np.concatenate([_rgb, np.ones((64, 64, 1), np.float32)], 2).ravel()); simg.pack()
+hair_o.data.materials.append(mat('Hair', simg, rough=0.42))
+cap.data.materials.append(mat('HairCap', color=(0.014, 0.008, 0.005, 1), rough=0.9))
 brows.data.materials.append(mat('Eyebrows', color=(0.035, 0.022, 0.015, 1), rough=0.7))
 for n in KEEP:
     o = D.objects[n]
