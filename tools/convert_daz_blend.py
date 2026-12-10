@@ -5,7 +5,7 @@ D = bpy.data; S = bpy.context.scene
 arm = D.objects['Female Rig']
 arm.data.pose_position = 'REST'
 
-KEEP = ['Base female', 'Base_Teeth', 'Base_Eyes', 'Ashley_Hair_01', 'braceletchain_',
+KEEP = ['Base female', 'Base_Teeth', 'Base_Eyes', 'braceletchain_',
         'ris_tanktopcropped', 'piercingshoop_', 'shortsjeans_', 'Shoe.L', 'Shoe.R']
 CLOTHES = ['braceletchain_', 'ris_tanktopcropped', 'piercingshoop_', 'shortsjeans_', 'Shoe.L', 'Shoe.R']
 
@@ -55,6 +55,75 @@ brows.modifiers.new('Armature', 'ARMATURE').object = arm
 brows.parent = arm; brows.matrix_parent_inverse = arm.matrix_world.inverted()
 print('brows', len(faces), 'quads')
 KEEP.append('Eyebrows')
+# --- 1c. her real hair (strand hair on the 'head' scalp, a curly slicked-back ponytail) as hair-card ribbons
+hobj = D.objects['head']
+for m in hobj.modifiers:
+    if m.type == 'PARTICLE_SYSTEM': m.particle_system.settings.child_percent = 12
+dg.update(); he = hobj.evaluated_get(dg)
+hc = mathutils.Vector((0, 0.0, 1.70))   # middle of the skull (world, z up, -y forward)
+hv, hf, huv, hsys = [], [], [], []
+def _low(ps):
+    n = 2 ** ps.settings.display_step
+    return min(ps.co_hair(he, particle_no=i, step=n).z for i in range(0, len(ps.particles), max(1, len(ps.particles) // 30)))
+PONY_SYS = min(range(len(he.particle_systems)), key=lambda q: _low(he.particle_systems[q]))
+for si, ps in enumerate(he.particle_systems):
+    st = ps.settings; npts = 2 ** st.display_step + 1
+    total = len(ps.particles) + len(ps.child_particles)
+    for i in range(total):
+        p0 = ps.co_hair(he, particle_no=i, step=0); p1 = ps.co_hair(he, particle_no=i, step=npts - 1)
+        L = sum(((ps.co_hair(he, particle_no=i, step=k + 1) - ps.co_hair(he, particle_no=i, step=k)).length for k in range(0, npts - 1, max(1, (npts - 1) // 8))), 0.0) if False else None
+        pts = [ps.co_hair(he, particle_no=i, step=k) for k in range(npts)]
+        L = sum((pts[k + 1] - pts[k]).length for k in range(npts - 1))
+        if L < 0.004: continue
+        seg = int(min(10, max(2, round(L / 0.035))))
+        # resample evenly along the strand
+        cum = [0.0]
+        for k in range(npts - 1): cum.append(cum[-1] + (pts[k + 1] - pts[k]).length)
+        smp = []
+        for j in range(seg + 1):
+            t = L * j / seg; k = min(range(npts - 1), key=lambda q: abs(cum[q] - t) if cum[q] <= t else 9) if False else None
+            k = max(0, min(npts - 2, int(np.searchsorted(cum, t)) - 1)); f = (t - cum[k]) / max(cum[k + 1] - cum[k], 1e-9)
+            smp.append(pts[k].lerp(pts[k + 1], min(max(f, 0), 1)))
+        base = len(hv)
+        for j, c in enumerate(smp):
+            d = (smp[min(j + 1, seg)] - smp[max(j - 1, 0)]).normalized()
+            nrm = (c - hc).normalized()
+            w = d.cross(nrm)
+            if w.length < 1e-6: w = d.orthogonal()
+            w = w.normalized() * ((0.0026 if si == PONY_SYS else 0.0011) * (1 - 0.6 * j / seg))
+            hv += [c - w, c + w]; v = j / seg; huv += [(0.0, v), (1.0, v)]; hsys += [si, si]
+        for j in range(seg):
+            a = base + 2 * j; hf.append((a, a + 1, a + 3, a + 2))
+hm_ = D.meshes.new('HairStrands'); hm_.from_pydata(hv, [], hf); hm_.update()
+uvl = hm_.uv_layers.new(name='UVMap')
+for poly in hm_.polygons:
+    for li, vi in zip(poly.loop_indices, poly.vertices): uvl.data[li].uv = huv[vi]
+hair_o = D.objects.new('HairStrands', hm_); S.collection.objects.link(hair_o)
+hair_o.parent = arm; hair_o.matrix_parent_inverse = arm.matrix_world.inverted()
+hair_o.modifiers.new('Armature', 'ARMATURE').object = arm
+HV = np.array([tuple(v) for v in hv]); HS = np.array(hsys)
+# ponytail: the long system hanging down the back gets its own swinging bone chain
+long_sys = PONY_SYS
+pv = HV[(HS == long_sys) & (HV[:, 1] > 0.06)]; ztop = min(np.percentile(pv[:, 2], 97) - 0.02, hc.z + 0.01); zbot = np.percentile(pv[:, 2], 1)
+NB = 4; edges = np.linspace(ztop, zbot, NB + 1)
+centers = []
+for e in edges:
+    sel = pv[np.abs(pv[:, 2] - e) < 0.02]
+    centers.append(sel.mean(0) if len(sel) else np.array([0, 0.1, e]))
+PONY = [mathutils.Vector(c) for c in centers]
+gh = hair_o.vertex_groups.new(name='head'); gp = [hair_o.vertex_groups.new(name=f'hair_pony_{b + 1}') for b in range(NB)]
+for vi, (co_, sy) in enumerate(zip(HV, HS)):
+    if sy != long_sys or co_[2] > ztop or co_[1] < 0.06:
+        gh.add([vi], 1.0, 'REPLACE'); continue
+    t = (ztop - co_[2]) / max(ztop - zbot, 1e-6) * NB
+    b0 = int(min(NB - 1, max(0, np.floor(t - 0.5)))); f = min(1, max(0, t - 0.5 - b0))
+    if t < 0.5:   # just below the tie: blend from the head into the first bone
+        gh.add([vi], 1 - t / 0.5 * 0.5, 'REPLACE'); gp[0].add([vi], t / 0.5 * 0.5 + 0.0, 'REPLACE'); continue
+    b1 = min(NB - 1, b0 + 1)
+    gp[b0].add([vi], 1 - f if b1 != b0 else 1.0, 'ADD')
+    if b1 != b0: gp[b1].add([vi], f, 'ADD')
+print('hair strands', len(hf), 'quads; ponytail system', long_sys, 'top', round(ztop, 3), 'bottom', round(zbot, 3))
+KEEP.append('HairStrands')
 # --- 2. delete everything else
 for o in list(S.objects):
     if o.name not in KEEP and o != arm:
@@ -226,6 +295,10 @@ for b in dead:
     while p is not None and not keepb(p): p = p.parent
     for c in b.children: c.use_connect = False; c.parent = p
 for b in dead: EB.remove(b)
+aw_inv = arm.matrix_world.inverted()
+prev = EB['head']
+for bi in range(len(PONY) - 1):
+    nb = EB.new(f'hair_pony_{bi + 1}'); nb.head = aw_inv @ PONY[bi]; nb.tail = aw_inv @ PONY[bi + 1]; nb.parent = prev; nb.use_connect = bi > 0; prev = nb
 for b in EB: b.use_deform = True
 REN = {'hip': 'Hips', 'pelvis': 'PelvisRoot', 'abdomenLower': 'Spine', 'abdomenUpper': 'SpineUpper', 'chestLower': 'Chest', 'chestUpper': 'UpperChest',
        'neckLower': 'Neck', 'neckUpper': 'NeckUpper', 'head': 'Head', 'lowerJaw': 'Jaw'}
@@ -354,6 +427,21 @@ for o in [D.objects[n] for n in CLOTHES]:
         M[old.name] = mat(o.name.strip('_').split('.')[0] + f'_{i}', img(im.name, 1024) if im else None,
                           color=tuple(bsdf.inputs['Base Color'].default_value), rough=bsdf.inputs['Roughness'].default_value,
                           metal=bsdf.inputs['Metallic'].default_value, alpha_img=alpha, clip=0.5 if alpha else None)
+# hair card texture: a few fine strands across the width, dark roots to warmer tips, tips fade out
+TW, TH = 64, 256
+u = (np.arange(TW) + 0.5) / TW; v = (np.arange(TH) + 0.5) / TH
+rng = np.random.default_rng(7)
+prof = np.zeros(TW)
+for c_ in np.linspace(0.12, 0.88, 6) + rng.normal(0, 0.03, 6):
+    prof = np.maximum(prof, np.exp(-((u - c_) / 0.055) ** 2) * rng.uniform(0.75, 1.0))
+A = np.clip(prof[None, :] * 1.25, 0, 1) * np.clip((1 - v[:, None]) / 0.18, 0, 1) ** 0.7
+A *= np.clip(v[:, None] / 0.03, 0, 1) * 0 + 1
+root = np.array([0.030, 0.016, 0.009]); tip = np.array([0.085, 0.048, 0.025])
+col = root[None, None, :] + (tip - root)[None, None, :] * (v[:, None, None] ** 1.3)
+col = col * (0.85 + 0.3 * prof[None, :, None])
+px_ = np.concatenate([np.broadcast_to(col, (TH, TW, 3)), A[:, :, None]], 2).astype(np.float32)
+himg = D.images.new('hair_card', TW, TH, alpha=True); himg.pixels.foreach_set(px_.ravel()); himg.pack()
+hair_o.data.materials.append(mat('Hair', himg, alpha_img=True, clip=0.4, rough=0.65))
 brows.data.materials.append(mat('Eyebrows', color=(0.035, 0.022, 0.015, 1), rough=0.7))
 for n in KEEP:
     o = D.objects[n]
