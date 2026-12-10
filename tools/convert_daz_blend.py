@@ -100,16 +100,18 @@ for n in KEEP:
     nv = len(o.data.vertices)
     def co(k):
         a = np.empty(nv * 3, np.float32); k.data.foreach_get('co', a); return a
-    B = co(basis); mix = B.copy()
+    B = co(basis)
+    # let Blender mix the look-defining keys itself (respects keys that are relative to other keys and vertex-group limits)
     for k in kb[1:]:
-        if k.value and not k.mute and k.name not in driven and not k.name.startswith(('facs_', 'Face_Preset', 'NM_', 'pJCM', 'Mouth Open')):
-            mix += k.value * (co(k) - B)
-            print('  bake', n, k.name, round(k.value, 2))
+        if k.name in driven or k.name.startswith(('facs_', 'Face_Preset', 'NM_', 'pJCM', 'Mouth Open')): k.value = 0
+        elif k.value: print('  bake', n, k.name, round(k.value, 2), 'rel', k.relative_key.name, 'vg', k.vertex_group)
+    o.active_shape_key_index = 0; o.show_only_shape_key = False
+    mk = o.shape_key_add(name='__MIX__', from_mix=True); mix = co(mk); o.shape_key_remove(mk)
     keep = {}
     for std, cands in FACE.items():
         for c in cands:
             if c in kb:
-                d = co(kb[c]) - B
+                d = co(kb[c]) - co(kb[c].relative_key)
                 if np.abs(d).max() > 1e-5: keep[std] = d
                 break
     if n == 'Base female':
@@ -131,31 +133,63 @@ for pb in arm.pose.bones:
     for c in list(pb.constraints): pb.constraints.remove(c)
     pb.matrix_basis = mathutils.Matrix.Identity(4)
 arm.data.pose_position = 'POSE'
-JAW = {'aa': 16, 'oh': 11, 'ou': 6, 'ee': 7, 'ih': 5}
 def evco(o):
     dg = bpy.context.evaluated_depsgraph_get(); dg.update()
     me = o.evaluated_get(dg).to_mesh(); a = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', a)
     o.evaluated_get(dg).to_mesh_clear(); return a
 jb = arm.pose.bones['lowerJaw']; jb.rotation_mode = 'XYZ'
 mouth_objs = [D.objects['Base female'], D.objects['Base_Teeth']]
-rest = {o.name: evco(o) for o in mouth_objs}
-def opened(deg):
-    jb.rotation_euler = (np.radians(deg), 0, 0)
-    return {o.name: evco(o) - rest[o.name] for o in mouth_objs}
-# which sign opens the mouth: the jaw's lowest-moving point must go down in world space
-tst = opened(10)['Base female'].reshape(-1, 3); mv = np.linalg.norm(tst, axis=1) > 0.002
-down = float(D.objects['Base female'].matrix_world.to_3x3() @ mathutils.Vector(tst[mv].mean(0)) @ mathutils.Vector((0, 0, 1)))   # jaw area's mean move, world up/down
-sign = 1 if down < 0 else -1
-print('jaw sign', sign, down)
-for v, deg in JAW.items():
-    d = opened(sign * deg)
+r0 = evco(mouth_objs[0]); jb.rotation_euler = (np.radians(10), 0, 0); tst = (evco(mouth_objs[0]) - r0).reshape(-1, 3); jb.rotation_euler = (0, 0, 0)
+mv = np.linalg.norm(tst, axis=1) > 0.002
+sign = 1 if float((mouth_objs[0].matrix_world.to_3x3() @ mathutils.Vector(tst[mv].mean(0))).z) < 0 else -1
+print('jaw sign', sign)
+# Speech shapes built from her face bones (armature space: x = her left, y = up, z = forward; metres / degrees)
+# jaw: how far the jaw drops; tongue: extra roll down so it rests on the floor of the mouth; lips: bone moves
+V = {
+  'aa': dict(jaw=9, tongue=14, move={'LipUpperMiddle': (0, .0026, .0004), 'LipUpperInner.l': (0, .0024, .0004), 'LipUpperInner.r': (0, .0024, .0004), 'LipUpperOuter.l': (0, .0014, 0), 'LipUpperOuter.r': (0, .0014, 0),
+                                   'LipLowerMiddle': (0, -.0008, 0), 'LipCorner.l': (-.0008, 0, 0), 'LipCorner.r': (.0008, 0, 0)}),
+  'ee': dict(jaw=4, tongue=6, move={'LipCorner.l': (.0035, .0006, -.0012), 'LipCorner.r': (-.0035, .0006, -.0012), 'LipUpperMiddle': (0, .0022, .0003),
+                                   'LipUpperInner.l': (.0012, .0020, .0003), 'LipUpperInner.r': (-.0012, .0020, .0003), 'LipLowerMiddle': (0, -.0005, 0)}),
+  'ih': dict(jaw=3, tongue=5, move={'LipCorner.l': (.0025, .0004, -.0008), 'LipCorner.r': (-.0025, .0004, -.0008), 'LipUpperMiddle': (0, .0005, 0)}),
+  'oh': dict(jaw=7, tongue=11, move={'LipCorner.l': (-.0045, 0, .0015), 'LipCorner.r': (.0045, 0, .0015), 'LipUpperMiddle': (0, .0006, .0018),
+                                   'LipLowerMiddle': (0, -.0004, .0018), 'LipUpperInner.l': (-.0015, .0004, .0014), 'LipUpperInner.r': (.0015, .0004, .0014),
+                                   'LipLowerInner.l': (-.0015, 0, .0014), 'LipLowerInner.r': (.0015, 0, .0014)}),
+  'ou': dict(jaw=3, tongue=5, move={'LipCorner.l': (-.0065, 0, .0025), 'LipCorner.r': (.0065, 0, .0025), 'LipUpperMiddle': (0, 0, .003),
+                                   'LipLowerMiddle': (0, .0004, .003), 'LipUpperInner.l': (-.0025, 0, .0025), 'LipUpperInner.r': (.0025, 0, .0025),
+                                   'LipLowerInner.l': (-.0025, .0003, .0025), 'LipLowerInner.r': (.0025, .0003, .0025)}),
+}
+SCALE_KEYS = {'aa': 0.0, 'ee': 0.5, 'ih': 0.5, 'oh': 0.5, 'ou': 0.5}   # how much of the old partial shapes to keep on top
+def pose(vis):
+    for pb in arm.pose.bones: pb.matrix_basis = mathutils.Matrix.Identity(4)
+    bpy.context.view_layer.update()
+    if vis is None: return
+    r = V[vis]
+    jb.rotation_mode = 'XYZ'; jb.rotation_euler = (sign * np.radians(r['jaw']), 0, 0)
+    for tn in ('tongue01', 'tongue02'):
+        t = arm.pose.bones.get(tn)
+        if t: t.rotation_mode = 'XYZ'; t.rotation_euler = (sign * np.radians(r['tongue'] / 2), 0, 0)
+    bpy.context.view_layer.update()
+    for bn, off in r['move'].items():
+        pb = arm.pose.bones.get(bn)
+        if pb is None: print('no bone', bn); continue
+        pb.matrix = mathutils.Matrix.Translation(mathutils.Vector(off)) @ pb.matrix
+        bpy.context.view_layer.update()
+pose(None); rest = {o.name: evco(o) for o in mouth_objs}
+deltas = {}
+for v in V:
+    pose(v); deltas[v] = {o.name: evco(o) - rest[o.name] for o in mouth_objs}
+    print('viseme', v, 'max move mm', round(float(max(np.abs(x).max() for x in deltas[v].values())) * 1000, 1))
+pose(None)
+for v in V:
     for o in mouth_objs:
-        kb = o.data.shape_keys.key_blocks if o.data.shape_keys else None
-        if kb is None:
-            o.shape_key_add(name='Basis'); kb = o.data.shape_keys.key_blocks
-        k = kb.get(v) or o.shape_key_add(name=v, from_mix=False)
-        a = np.empty(len(o.data.vertices) * 3, np.float32); k.data.foreach_get('co', a)
-        k.data.foreach_set('co', a + d[o.name])
+        kb = o.data.shape_keys.key_blocks
+        base_ = np.empty(len(o.data.vertices) * 3, np.float32); kb[0].data.foreach_get('co', base_)
+        k = kb.get(v)
+        if k is None: k = o.shape_key_add(name=v, from_mix=False); old = base_
+        else:
+            old = np.empty_like(base_); k.data.foreach_get('co', old); old = base_ + SCALE_KEYS[v] * (old - base_)
+        k.data.foreach_set('co', old + deltas[v][o.name])
+pose(None)
 jb.rotation_euler = (0, 0, 0)
 arm.data.pose_position = 'REST'
 
@@ -274,15 +308,18 @@ def mat(name, base=None, normal=None, color=(1, 1, 1, 1), rough=0.6, alpha_img=N
 
 face = img('head2.png', 2048); torso = img('torso.png', 2048); legs = img('legs.png', 1024); arms = img('arms.png', 1024)
 nface = img('head normal.png', 1024); ntorso = img('torso normal.png', 1024); nlegs = img('Ashley_Williams_N.1003.png', 1024); narms = img('Ashley_Williams_N.1004.png', 1024)
-mouth = img('Mouth_D.png', 512)
+mouth = img('Mouth_D.png', 512); teeth_img = img('Mouth_D.png', 512)
+_a = np.empty(len(mouth.pixels), np.float32); mouth.pixels.foreach_get(_a); _a = _a.reshape(-1, 4)
+_a[:, :3] *= np.array([0.62, 0.48, 0.47], np.float32)   # inside of the mouth: deeper, less lilac
+mouth.pixels.foreach_set(_a.ravel()); mouth.pack()
 M = {
     'Base_Face': mat('Skin_Face', face, nface, rough=0.55), 'Base_Torso': mat('Skin_Torso', torso, ntorso, rough=0.6),
     'Base_Legs': mat('Skin_Legs', legs, nlegs, rough=0.6), 'Base_Arms': mat('Skin_Arms', arms, narms, rough=0.6),
-    'Base_Gens': None, 'Base_Anus': None, 'Base_Mouth': mat('Mouth', mouth, rough=0.35),
+    'Base_Gens': None, 'Base_Anus': None, 'Base_Mouth': mat('Mouth', mouth, rough=0.7),
     'Base_Fingernails': mat('Fingernails', img('Ashley_Williams_D.1004.png', 1024), rough=0.3),
     'Base_Toenails': mat('Toenails', img('Ashley_Williams_D.1003.png', 1024), rough=0.3),
     'Base_Eye': None,
-    'Ashley_Williams_Teeth': mat('Teeth', mouth, rough=0.3),
+    'Ashley_Williams_Teeth': mat('Teeth', teeth_img, rough=0.35),
     'Ashley_Williams_Sclera': mat('Sclera', img('Eyes_D.tif.001', 1024), rough=0.15),
     'Pupils': mat('Pupils', color=(0.01, 0.01, 0.01, 1), rough=0.1),
     'Ashley_Williams_Irises': mat('Iris', color=(0.10, 0.05, 0.022, 1), rough=0.15),
