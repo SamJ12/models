@@ -71,3 +71,7 @@ V3 plus:
 ## Lucia_toon_V5_biggerS.glb
 
 V4 plus an athletic body tweak (`tools/body_shape.py ... 1.0`): glutes slightly rounder and lifted (lower curve raised), upper thighs ~3% fuller, mostly quads and outer sweep. Largest move ~6.5 mm; skin and shorts move together.
+
+## Lucia_toon_V6_chest.glb
+
+V5 plus a slightly fuller, slightly lifted chest (`tools/chest_shape.py ... 2.0`, max ~5.5 mm). Scales softly outward from each breast centre, front only; the tank top is in the same field, so no clipping.
