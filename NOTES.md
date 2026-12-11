@@ -55,3 +55,8 @@ V1 plus:
 - **Eyes** (`tools/eyes.py`, baked from the eye geometry): warm off-white sclera darker under the upper lid, catchlight and lit lower ring on the iris.
 - **Rebuild**: `build_toon.py` → `swap_textures.py toon.glb textures/Lucia_toon_V2 out.glb --drop-brows` → `eyes.py out.glb Lucia_toon_V2.glb`
 - **Preview page** `preview/index.html` (three.js + three-vrm): expressions, light presets, and a "Painted key art" light: flat mid tone, cream key and lilac-pink side light only on planes facing them, brush-stroke edges projected from the lights, plum undersides, slowly drifting lights. Not in the app yet.
+
+## Lucia_toon_V3.glb
+
+V2 plus (ideas from Gemini): no ink outline on the face, thinner warm-brown outline on the rest of the skin (`tools/soft_outlines.py`), softer under-eye shadows and blended contour lines in the face texture.
+Preview page now has a "Neon rim" light (thin magenta rim left, amber rim right, purple stage with pink/amber glows) and a V2/V3 switch.

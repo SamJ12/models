@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lucia cel-shaded preview</title>
-<meta name="claude:search" content="A 3D model viewer showing a cel-shaded, hand-painted character model. Drag to orbit, pinch or scroll to zoom, drag with two fingers to move, and tap buttons to try her facial expressions and lighting looks. Dark stage with the model in the middle and a row of controls at the bottom, like a game character select screen.">
+<meta name="claude:search" content="A 3D model viewer showing a cel-shaded, hand-painted character model. Drag to orbit, pinch or scroll to zoom, drag with two fingers to move, and tap buttons to try her facial expressions, a painted key-art lighting mode and saved versions of the model. Dark stage with the model in the middle and a row of controls at the bottom, like a game character select screen.">
 <style>
 :root{color-scheme:dark;--bg:#14101a;--ink:#f3eef6;--mut:#a99bb5;--acc:#ff7aa8}
 *{box-sizing:border-box;min-width:0}
@@ -30,12 +30,13 @@ h1{position:fixed;top:12px;left:16px;margin:0;font-size:17px;font-weight:600;poi
 h1 small{display:block;color:var(--mut);font-weight:400;font-size:12px}
 </style>
 <div id="stage"></div>
-<h1>Lucia · V2 in progress · makeup, eyes, chin, lips, hairline<small>Drag to turn · pinch to zoom · two fingers to move</small></h1>
+<h1>Lucia · compare V2 and V3 test<small>Drag to turn · pinch to zoom · two fingers to move</small></h1>
 <div id="load"><div><b>Loading Lucia…</b><span id="prog">starting</span></div></div>
 <div id="ui">
   <div class="row" id="faces"><span class="lab">Face</span></div>
   <div class="row" id="looks"><span class="lab">Light</span></div>
   <div class="row" id="views"><span class="lab">View</span></div>
+  <div class="row" id="vers"><span class="lab">Model</span></div>
 </div>
 
 <script type="importmap">
@@ -53,7 +54,7 @@ import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 {
 const prog = document.getElementById('prog');
 const stage = document.getElementById('stage');
-const r = new THREE.WebGLRenderer({ antialias: true });
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 r.setPixelRatio(Math.min(devicePixelRatio, 2));
 r.toneMapping = THREE.NeutralToneMapping;
 stage.appendChild(r.domElement);
@@ -70,6 +71,7 @@ const amb = new THREE.AmbientLight(0xffffff, 0.55);
 scene.add(key, rim, amb);
 
 const LOOKS = {
+  'Neon rim': { rimGlow: true, grad: 'radial-gradient(120% 90% at 0% 100%, #a2337f 0%, transparent 45%), radial-gradient(110% 80% at 100% 0%, #b8752e 0%, transparent 45%), #241a2e', bg: 0x241a2e, key: [0xfff0e2, 2.3, [0.2, 1.6, 2.2]], rim: [0xffffff, 0.0, [-1.2, 1.4, -1.5]], amb: [0xffeedd, 0.5] },
   'Painted key art': { comic: true, bg: 0x2b1d3c, key: [0xfff1e6, 2.6, [0.9, 2.6, 1.6]], rim: [0xffffff, 1.6, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.55] },
   'App default': { bg: 0x2a2230, key: [0xfff1e6, 2.6, [0.9, 2.6, 1.6]], rim: [0xffffff, 1.6, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.55] },
   'Miami sunset': { bg: 0x3b2440, key: [0xffd27a, 2.8, [1.6, 1.8, 0.9]], rim: [0xff5fb4, 2.4, [-1.8, 1.2, -0.4]], amb: [0xb48cd8, 0.45] },
@@ -77,8 +79,8 @@ const LOOKS = {
   'Flat daylight': { bg: 0xcfc8be, key: [0xffffff, 2.2, [0.4, 2.4, 2.0]], rim: [0xffffff, 0.8, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.8] },
 };
 const setLook = n => {
-  const L = LOOKS[n]; comic.cOn.value = L.comic ? 1 : 0;
-  scene.background.setHex(L.bg);
+  const L = LOOKS[n]; comic.cOn.value = L.comic ? 1 : 0; comic.cRim.value = L.rimGlow ? 1 : 0;
+  stage.style.background = L.grad || ''; scene.background = L.grad ? null : new THREE.Color(L.bg);
   key.color.setHex(L.key[0]); key.intensity = L.key[1]; key.position.set(...L.key[2]);
   rim.color.setHex(L.rim[0]); rim.intensity = L.rim[1]; rim.position.set(...L.rim[2]);
   amb.color.setHex(L.amb[0]); amb.intensity = L.amb[1];
@@ -100,14 +102,14 @@ const group = (id, names, cb, first) => {
 // --- painted key-art lighting: the face sits in a flat mid tone; light lands only on the planes facing each light,
 // cream-yellow on one side and lilac-pink on the other, with brushed edges; undersides go plum.
 const comic = {
-  cOn: { value: 1 }, cViewInv: { value: new THREE.Matrix4() }, cKeyW: { value: new THREE.Vector3() }, cPinkW: { value: new THREE.Vector3() }, cKeyDir: { value: new THREE.Vector3() }, cPinkDir: { value: new THREE.Vector3() }, cDownDir: { value: new THREE.Vector3() },
+  cOn: { value: 1 }, cRim: { value: 0 }, cRimL: { value: new THREE.Color(1.0, 0.25, 0.75) }, cRimR: { value: new THREE.Color(1.0, 0.62, 0.22) }, cViewInv: { value: new THREE.Matrix4() }, cKeyW: { value: new THREE.Vector3() }, cPinkW: { value: new THREE.Vector3() }, cKeyDir: { value: new THREE.Vector3() }, cPinkDir: { value: new THREE.Vector3() }, cDownDir: { value: new THREE.Vector3() },
   cMid: { value: new THREE.Color(0.86, 0.73, 0.75) }, cKeyCol: { value: new THREE.Color(1.42, 1.32, 1.2) },
   cPinkCol: { value: new THREE.Color(1.42, 0.98, 1.6) }, cShadowCol: { value: new THREE.Color(0.56, 0.42, 0.6) },
 };
 const KEY_W = new THREE.Vector3(1.0, 0.3, 0.3).normalize(), PINK_W = new THREE.Vector3(-1.0, 0.2, 0.0).normalize(), DOWN_W = new THREE.Vector3(0, -1, 0.2).normalize();
 const kw = new THREE.Vector3(), pw = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 const SKIP = /Sclera|Iris|Pupil|Mouth|Teeth/;
-const GLSL = `uniform float cOn; uniform mat4 cViewInv; uniform vec3 cKeyW, cPinkW; uniform vec3 cKeyDir, cPinkDir, cDownDir, cMid, cKeyCol, cPinkCol, cShadowCol;
+const GLSL = `uniform float cOn, cRim; uniform vec3 cRimL, cRimR; uniform mat4 cViewInv; uniform vec3 cKeyW, cPinkW; uniform vec3 cKeyDir, cPinkDir, cDownDir, cMid, cKeyCol, cPinkCol, cShadowCol;
 float cH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
@@ -137,11 +139,20 @@ const comicPatch = m => {
          c = mix(c, lit * cPinkCol + vec3(0.06, 0.0, 0.09), p);
          c = mix(c, lit * cKeyCol + vec3(0.05, 0.045, 0.04), k);
          col = mix(col, c, cOn);
+         // thin neon rim: magenta from the left edge, amber from the right (key-art poster light)
+         vec3 vd = normalize(vViewPosition);
+         float fr = 1.0 - clamp(dot(normal, vd), 0.0, 1.0);
+         float sideL = smoothstep(0.3, 0.6, -normal.x), sideR = smoothstep(0.3, 0.6, normal.x);
+         float thin = smoothstep(0.6, 0.8, fr), glow = smoothstep(0.4, 0.85, fr) * 0.35;
+         col += cRim * (thin + glow) * (cRimL * sideL + cRimR * sideR) * 1.7;
        }`);
   };
-  const ock = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => ock() + 'paint4';
+  const ock = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => ock() + 'paint6';
   m.needsUpdate = true;
 };
+const MODELS = { 'V2 (saved)': '../Lucia_toon_V2.glb', 'V3 test (Gemini)': '../Lucia_toon_V3.glb' };
+const HASH = { 'V2 (saved)': 'v2', 'V3 test (Gemini)': 'v3-test' };
+const curModel = Object.keys(HASH).find(k => '#' + HASH[k] === location.hash) || 'V3 test (Gemini)';
 let model, mtoons = [], faceMeshes = [], box, center, size;
 const FACES = { Neutral: null, Happy: 'happy', Angry: 'angry', Sad: 'sad', Surprised: 'surprised', Relaxed: 'relaxed', Blink: 'blink', Talk: 'aa' };
 let faceTarget = null; const faceW = {};
@@ -170,7 +181,7 @@ async function fetchGLB(url) {
 }
 
 try {
-  const data = await fetchGLB('../Lucia_toon_V2.glb');
+  const data = await fetchGLB(MODELS[curModel]);
   prog.textContent = 'Building materials…';
   const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
   const g = await new Promise((ok, no) => loader.parse(data, '', ok, no));
@@ -193,8 +204,9 @@ try {
 }
 
 group('faces', Object.keys(FACES), n => { faceTarget = FACES[n]; }, 'Neutral');
-group('looks', Object.keys(LOOKS), setLook, 'Painted key art'); setLook('Painted key art');
+group('looks', Object.keys(LOOKS), setLook, 'Neon rim'); setLook('Neon rim');
 group('views', Object.keys(VIEWS), n => model && VIEWS[n](), 'Full body');
+group('vers', Object.keys(MODELS), n => { if (n !== curModel) { location.hash = HASH[n]; location.reload(); } }, curModel);
 
 const clock = new THREE.Clock();
 r.setAnimationLoop(() => {
