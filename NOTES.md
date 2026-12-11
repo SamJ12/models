@@ -60,3 +60,10 @@ V1 plus:
 
 V2 plus (ideas from Gemini): no ink outline on the face, thinner warm-brown outline on the rest of the skin (`tools/soft_outlines.py`), softer under-eye shadows and blended contour lines in the face texture.
 Preview page now has a "Neon rim" light (thin magenta rim left, amber rim right, purple stage with pink/amber glows) and a V2/V3 switch.
+
+## Lucia_toon_V4.glb
+
+V3 plus:
+- **Face texture** (`textures/Lucia_toon_V4/01_face.png`): grey cast removed from jaw, lower cheeks, upper lip and chin (it read as stubble); rosier blush placed higher on the cheekbones, soft glow on the cheek apples.
+- **Face shape** (`tools/face_shape.py ... 0.5`): jaw slimmed and chin made a touch finer, up to ~2 mm. One smooth deformation field over every mesh, so seams, teeth and earrings stay together; expressions and skinning unchanged. Strength 1.0 (~4 mm) and 1.7 were tried and judged too much.
+- **Jiggle**: breast bones (breast_L/R + Breast*) and glute bones (Glute*) are weighted on the skin, tank top and shorts. The app adds breast physics by bone name; glutes need an entry in the app's JIGGLE list.
