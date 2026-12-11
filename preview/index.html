@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucia cel-shaded preview</title>
+<meta name="claude:search" content="A 3D model viewer showing a cel-shaded, hand-painted character model. Drag to orbit, pinch or scroll to zoom, drag with two fingers to move, and tap buttons to try her facial expressions and lighting looks. Dark stage with the model in the middle and a row of controls at the bottom, like a game character select screen.">
+<style>
+:root{color-scheme:dark;--bg:#14101a;--ink:#f3eef6;--mut:#a99bb5;--acc:#ff7aa8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none}
+#load b{display:block;font-size:20px;font-weight:600;margin-bottom:6px}
+#load span{color:var(--mut)}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;background:linear-gradient(transparent,rgba(10,6,14,.85) 40%)}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.lab{color:var(--mut);font-size:12px;flex:none;align-self:center;width:62px}
+button{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f1f;font-weight:600}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+h1{position:fixed;top:12px;left:16px;margin:0;font-size:17px;font-weight:600;pointer-events:none}
+h1 small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+</style>
+<div id="stage"></div>
+<h1>Lucia · V2 in progress · makeup, eyes, chin, lips, hairline<small>Drag to turn · pinch to zoom · two fingers to move</small></h1>
+<div id="load"><div><b>Loading Lucia…</b><span id="prog">starting</span></div></div>
+<div id="ui">
+  <div class="row" id="faces"><span class="lab">Face</span></div>
+  <div class="row" id="looks"><span class="lab">Light</span></div>
+  <div class="row" id="views"><span class="lab">View</span></div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRMLoaderPlugin } from '@pixiv/three-vrm';
+{
+const prog = document.getElementById('prog');
+const stage = document.getElementById('stage');
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setPixelRatio(Math.min(devicePixelRatio, 2));
+r.toneMapping = THREE.NeutralToneMapping;
+stage.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2230);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
+const ctl = new OrbitControls(cam, r.domElement);
+ctl.enableDamping = true; ctl.enablePan = true; ctl.screenSpacePanning = true; ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; ctl.minDistance = 0.3; ctl.maxDistance = 7;
+
+// same light rig as the companion app's anime setup
+const key = new THREE.DirectionalLight(0xfff1e6, 2.6); key.position.set(0.9, 2.6, 1.6);
+const rim = new THREE.DirectionalLight(0xffffff, 1.6); rim.position.set(-1.2, 1.4, -1.5);
+const amb = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(key, rim, amb);
+
+const LOOKS = {
+  'Painted key art': { comic: true, bg: 0x2b1d3c, key: [0xfff1e6, 2.6, [0.9, 2.6, 1.6]], rim: [0xffffff, 1.6, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.55] },
+  'App default': { bg: 0x2a2230, key: [0xfff1e6, 2.6, [0.9, 2.6, 1.6]], rim: [0xffffff, 1.6, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.55] },
+  'Miami sunset': { bg: 0x3b2440, key: [0xffd27a, 2.8, [1.6, 1.8, 0.9]], rim: [0xff5fb4, 2.4, [-1.8, 1.2, -0.4]], amb: [0xb48cd8, 0.45] },
+  'Neon night': { bg: 0x120c22, key: [0x7ad7ff, 2.0, [-1.4, 2.0, 1.2]], rim: [0xff3fa4, 2.8, [1.6, 1.2, -0.8]], amb: [0x6a4fa0, 0.4] },
+  'Flat daylight': { bg: 0xcfc8be, key: [0xffffff, 2.2, [0.4, 2.4, 2.0]], rim: [0xffffff, 0.8, [-1.2, 1.4, -1.5]], amb: [0xffffff, 0.8] },
+};
+const setLook = n => {
+  const L = LOOKS[n]; comic.cOn.value = L.comic ? 1 : 0;
+  scene.background.setHex(L.bg);
+  key.color.setHex(L.key[0]); key.intensity = L.key[1]; key.position.set(...L.key[2]);
+  rim.color.setHex(L.rim[0]); rim.intensity = L.rim[1]; rim.position.set(...L.rim[2]);
+  amb.color.setHex(L.amb[0]); amb.intensity = L.amb[1];
+};
+
+const resize = () => { const w = innerWidth, h = innerHeight; r.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+
+const group = (id, names, cb, first) => {
+  const box = document.getElementById(id);
+  box.insertAdjacentHTML('beforeend', names.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === first}">${n}</button>`).join(''));
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of box.querySelectorAll('button')) x.setAttribute('aria-pressed', x === b);
+    cb(b.dataset.n);
+  });
+};
+
+// --- painted key-art lighting: the face sits in a flat mid tone; light lands only on the planes facing each light,
+// cream-yellow on one side and lilac-pink on the other, with brushed edges; undersides go plum.
+const comic = {
+  cOn: { value: 1 }, cViewInv: { value: new THREE.Matrix4() }, cKeyW: { value: new THREE.Vector3() }, cPinkW: { value: new THREE.Vector3() }, cKeyDir: { value: new THREE.Vector3() }, cPinkDir: { value: new THREE.Vector3() }, cDownDir: { value: new THREE.Vector3() },
+  cMid: { value: new THREE.Color(0.86, 0.73, 0.75) }, cKeyCol: { value: new THREE.Color(1.42, 1.32, 1.2) },
+  cPinkCol: { value: new THREE.Color(1.42, 0.98, 1.6) }, cShadowCol: { value: new THREE.Color(0.56, 0.42, 0.6) },
+};
+const KEY_W = new THREE.Vector3(1.0, 0.3, 0.3).normalize(), PINK_W = new THREE.Vector3(-1.0, 0.2, 0.0).normalize(), DOWN_W = new THREE.Vector3(0, -1, 0.2).normalize();
+const kw = new THREE.Vector3(), pw = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+const SKIP = /Sclera|Iris|Pupil|Mouth|Teeth/;
+const GLSL = `uniform float cOn; uniform mat4 cViewInv; uniform vec3 cKeyW, cPinkW; uniform vec3 cKeyDir, cPinkDir, cDownDir, cMid, cKeyCol, cPinkCol, cShadowCol;
+float cH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
+float cBrush(vec2 q){ q = mat2(0.8, -0.6, 0.6, 0.8) * q; return 0.55 * cN(q * vec2(90.0, 22.0)) + 0.45 * cN(q * vec2(210.0, 48.0)); }
+// brush strokes are projected from the light (like a painted gobo), so they slide over her as she or the light moves
+float cLightBrush(vec3 wp, vec3 L){ vec3 u = normalize(cross(L, vec3(0.0, 1.0, 0.001))); vec3 v = cross(u, L); return cBrush(vec2(dot(wp, u), dot(wp, v))) - 0.5; }
+`;
+const comicPatch = m => {
+  if (m.userData.comic || SKIP.test(m.name)) return; m.userData.comic = true;
+  const orig = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (sh, rr) => {
+    orig(sh, rr);
+    Object.assign(sh.uniforms, comic);
+    if (sh.fragmentShader.includes('uniform float cOn;')) return;
+    sh.fragmentShader = GLSL + sh.fragmentShader.replace(
+      'vec3 col = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
+      `vec3 col = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+       {
+         vec3 wp = (cViewInv * vec4(-vViewPosition, 1.0)).xyz;
+         float bk = cLightBrush(wp, cKeyW), bp = cLightBrush(wp, cPinkW);
+         vec3 lit = material.diffuseColor;
+         vec3 c = lit * cMid;
+         float sd = smoothstep(0.38, 0.42, dot(normal, cDownDir) + bk * 0.2);
+         float p  = smoothstep(0.55, 0.58, dot(normal, cPinkDir) + bp * 0.26);
+         float k  = smoothstep(0.52, 0.55, dot(normal, cKeyDir) + bk * 0.26);
+         c = mix(c, lit * cShadowCol, sd * (1.0 - max(k, p)));
+         c = mix(c, lit * cPinkCol + vec3(0.06, 0.0, 0.09), p);
+         c = mix(c, lit * cKeyCol + vec3(0.05, 0.045, 0.04), k);
+         col = mix(col, c, cOn);
+       }`);
+  };
+  const ock = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => ock() + 'paint4';
+  m.needsUpdate = true;
+};
+let model, mtoons = [], faceMeshes = [], box, center, size;
+const FACES = { Neutral: null, Happy: 'happy', Angry: 'angry', Sad: 'sad', Surprised: 'surprised', Relaxed: 'relaxed', Blink: 'blink', Talk: 'aa' };
+let faceTarget = null; const faceW = {};
+const VIEWS = {
+  'Full body': () => frame(0.4, 5.4, 0.35),
+  'Face': () => frame(0.9, 0.75, 0.25),
+  'Side': () => frame(0.88, 1.0, 1.5),
+  'Back': () => frame(0.55, 2.6, Math.PI - 0.3),
+};
+function frame(y, d, a) {
+  const t = new THREE.Vector3(center.x, box.min.y + size.y * y, center.z);
+  ctl.target.copy(t);
+  cam.position.set(t.x + Math.sin(a) * d, t.y + 0.05, t.z + Math.cos(a) * d);
+  ctl.update();
+}
+
+// load the model with a real progress readout
+async function fetchGLB(url) {
+  const res = await fetch(url);
+  const total = +res.headers.get('content-length') || 0;
+  const rd = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length;
+    prog.textContent = `${(got / 1048576).toFixed(1)} MB${total ? ' of ' + (total / 1048576).toFixed(1) + ' MB' : ''}`; }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf.buffer;
+}
+
+try {
+  const data = await fetchGLB('../Lucia_toon_V2.glb');
+  prog.textContent = 'Building materials…';
+  const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
+  const g = await new Promise((ok, no) => loader.parse(data, '', ok, no));
+  model = g.scene;
+  model.traverse(o => {
+    o.frustumCulled = false;
+    if (o.morphTargetDictionary) { o.morphTargetInfluences.fill(0); faceMeshes.push(o); }
+    for (const m of [].concat(o.material || [])) if (m.isMToonMaterial) { m.toneMapped = false; mtoons.push(m); comicPatch(m); }
+  });
+  // relax the arms out of the T-pose
+  const bone = n => { let f; model.traverse(o => { if (!f && o.isBone && o.name.toLowerCase() === n) f = o; }); return f; };
+  bone('leftupperarm')?.rotateZ(-1.15); bone('rightupperarm')?.rotateZ(1.15);
+  bone('leftlowerarm')?.rotateY(-0.25); bone('rightlowerarm')?.rotateY(0.25);
+  scene.add(model); model.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(model); center = box.getCenter(new THREE.Vector3()); size = box.getSize(new THREE.Vector3());
+  VIEWS['Full body']();
+  document.getElementById('load').remove();
+} catch (e) {
+  prog.textContent = 'Could not load the model: ' + e.message;
+}
+
+group('faces', Object.keys(FACES), n => { faceTarget = FACES[n]; }, 'Neutral');
+group('looks', Object.keys(LOOKS), setLook, 'Painted key art'); setLook('Painted key art');
+group('views', Object.keys(VIEWS), n => model && VIEWS[n](), 'Full body');
+
+const clock = new THREE.Clock();
+r.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  for (const m of mtoons) m.update(dt);
+  // ease expressions in and out
+  for (const n of Object.values(FACES)) if (n) {
+    const goal = n === faceTarget ? 1 : 0;
+    faceW[n] = (faceW[n] || 0) + (goal - (faceW[n] || 0)) * Math.min(1, dt * 8);
+    for (const m of faceMeshes) { const i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = faceW[n]; }
+  }
+  ctl.update();
+  cam.updateMatrixWorld();
+  // the two painted lights drift slowly, like a sunset moving through palm leaves
+  const t = clock.elapsedTime;
+  kw.copy(KEY_W).applyAxisAngle(Y, 0.22 * Math.sin(t * 0.35)).applyAxisAngle(X, 0.08 * Math.sin(t * 0.23));
+  pw.copy(PINK_W).applyAxisAngle(Y, 0.2 * Math.sin(t * 0.29 + 1.7)).applyAxisAngle(X, 0.07 * Math.sin(t * 0.31));
+  comic.cKeyW.value.copy(kw); comic.cPinkW.value.copy(pw); comic.cViewInv.value.copy(cam.matrixWorld);
+  comic.cKeyDir.value.copy(kw).transformDirection(cam.matrixWorldInverse);
+  comic.cPinkDir.value.copy(pw).transformDirection(cam.matrixWorldInverse);
+  comic.cDownDir.value.copy(DOWN_W).transformDirection(cam.matrixWorldInverse);
+  r.render(scene, cam);
+});
+}
+</script>
+</body>
+</html>

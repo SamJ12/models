@@ -45,3 +45,13 @@ First toon version, built from `Lucia_v2.glb`.
 - **Rebuild**: `python3 tools/build_toon.py Lucia_v2.glb toon.glb` then `python3 tools/swap_textures.py toon.glb textures/Lucia_toon_V1 Lucia_toon_V1.glb --drop-brows`
 - **Sources**: original v2 textures in `textures/Lucia_v2_original/`, painted ones in `textures/Lucia_toon_V1/`.
 - **Next**: makeup pass on the face (winged liner, lid shadow, blush, lip colour), softer hairline, comic two-colour lighting shader in the app.
+
+## Lucia_toon_V2.glb
+
+V1 plus:
+- **Makeup** (Nano Banana, GTA VI artwork as reference): winged liner, smoky lids, blush. Colour-matched to the body.
+- **Chin and lips** (done here): pale chin patch removed, richer rose lips with a gloss highlight.
+- **Hairline**: soft dark fade painted into the forehead where the hair cap meets the skin (the centre block of the cap mesh is still hard).
+- **Eyes** (`tools/eyes.py`, baked from the eye geometry): warm off-white sclera darker under the upper lid, catchlight and lit lower ring on the iris.
+- **Rebuild**: `build_toon.py` → `swap_textures.py toon.glb textures/Lucia_toon_V2 out.glb --drop-brows` → `eyes.py out.glb Lucia_toon_V2.glb`
+- **Preview page** `preview/index.html` (three.js + three-vrm): expressions, light presets, and a "Painted key art" light: flat mid tone, cream key and lilac-pink side light only on planes facing them, brush-stroke edges projected from the lights, plum undersides, slowly drifting lights. Not in the app yet.
