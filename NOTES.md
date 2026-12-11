@@ -34,3 +34,14 @@ Source: `Lucia.blend` (Daz Genesis 8.1 figure, ~1 GB, from smoothba.se). Convert
 - A professionally made game-ready ponytail hair asset, fitted to her head, will still beat anything automatic.
 - Lighter v2: lower `STRAND_CHILDREN` in the converter (13 now) to trade density for speed.
 - Better lip-sync needs more mouth shapes (about 15 visemes) and app support for them.
+
+## Lucia_toon_V1.glb (cel-shaded, painted)
+
+First toon version, built from `Lucia_v2.glb`.
+
+- **Shading**: every material is VRM MToon 1.0 (`VRMC_materials_mtoon`): hard two-tone shading, warm reddish skin shadows, cool jean shadows, thin ink outlines (none on hair strands, eyes, brows). The app sees it as an anime model and uses its anime lighting.
+- **Textures**: face, tank top, jeans and shoes repainted with Nano Banana (GTA VI key-art style); torso, arms and legs painted with `tools/paint_skin.py` (Banana refused the body skin). The face is colour-matched to the body. Eyebrows are painted into the face texture, so the old 3D eyebrow mesh is removed.
+- **Fixes**: face shapes start at 0 (v2 shipped with every expression at 1.0, which twisted the face in normal viewers). Eyelashes stay a normal material, because a plain .glb in the app never runs MToon's per-frame update and the lash cut-out would break. Skin normal maps and unused vertex data dropped: 32 MB → 20 MB.
+- **Rebuild**: `python3 tools/build_toon.py Lucia_v2.glb toon.glb` then `python3 tools/swap_textures.py toon.glb textures/Lucia_toon_V1 Lucia_toon_V1.glb --drop-brows`
+- **Sources**: original v2 textures in `textures/Lucia_v2_original/`, painted ones in `textures/Lucia_toon_V1/`.
+- **Next**: makeup pass on the face (winged liner, lid shadow, blush, lip colour), softer hairline, comic two-colour lighting shader in the app.
