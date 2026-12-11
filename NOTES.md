@@ -67,3 +67,7 @@ V3 plus:
 - **Face texture** (`textures/Lucia_toon_V4/01_face.png`): grey cast removed from jaw, lower cheeks, upper lip and chin (it read as stubble); rosier blush placed higher on the cheekbones, soft glow on the cheek apples.
 - **Face shape** (`tools/face_shape.py ... 0.5`): jaw slimmed and chin made a touch finer, up to ~2 mm. One smooth deformation field over every mesh, so seams, teeth and earrings stay together; expressions and skinning unchanged. Strength 1.0 (~4 mm) and 1.7 were tried and judged too much.
 - **Jiggle**: breast bones (breast_L/R + Breast*) and glute bones (Glute*) are weighted on the skin, tank top and shorts. The app adds breast physics by bone name; glutes need an entry in the app's JIGGLE list.
+
+## Lucia_toon_V5_biggerS.glb
+
+V4 plus an athletic body tweak (`tools/body_shape.py ... 1.0`): glutes slightly rounder and lifted (lower curve raised), upper thighs ~3% fuller, mostly quads and outer sweep. Largest move ~6.5 mm; skin and shorts move together.
