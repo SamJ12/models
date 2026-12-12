@@ -6,7 +6,8 @@
 |---|---|
 | `panam_v4_fixed.vrm` | VRM 1.0 (exported from Blender). Clothing overlays renamed so the app's clothing toggles hide them with their piece. |
 | `panam_v6.vrm` | v4_fixed plus: leotard and jeans no longer clip into the body. |
-| `panam_v7.vrm` | **Use this one.** v6 plus breast and glute jiggle physics. |
+| `panam_v7.vrm` | v6 plus breast and glute jiggle physics. |
+| `panam_v8.vrm` | **Use this one.** Same as v7 with jiggle about 50% stronger. |
 
 ## What was fixed
 
@@ -38,3 +39,11 @@ Added four jiggle bones, named like Lucia's so the app treats them the same: `br
 - Each has a VRM spring (`VRMC_springBone`): breasts stiffness 0.6 / drag 0.3, glutes stiffness 0.8 / drag 0.4, no gravity, so the rest pose is unchanged.
 - Body, leotard, jacket, pants and belt vertices over the chest and seat follow the new bones with a soft falloff, so clothes move with the body.
 - Everything else from v6 is untouched; the old skin weights were kept and the new ones added beside them.
+
+## v8: stronger jiggle
+
+Same bones as v7, built again from v6 with looser springs so the app's maximum setting goes further:
+
+- Breasts: stiffness 0.6 -> 0.35, drag 0.3 -> 0.18. Glutes: stiffness 0.8 -> 0.5, drag 0.4 -> 0.25.
+- Bone influence 0.85 -> 0.97, reach about 13% wider.
+- Measured peak swing in a bounce test: ~50% more than v7. Rest pose still unchanged.
