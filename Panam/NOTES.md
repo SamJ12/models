@@ -7,7 +7,8 @@
 | `panam_v4_fixed.vrm` | VRM 1.0 (exported from Blender). Clothing overlays renamed so the app's clothing toggles hide them with their piece. |
 | `panam_v6.vrm` | v4_fixed plus: leotard and jeans no longer clip into the body. |
 | `panam_v7.vrm` | v6 plus breast and glute jiggle physics. |
-| `panam_v8.vrm` | **Use this one.** Same as v7 with jiggle about 50% stronger. |
+| `panam_v8.vrm` | Same as v7 with jiggle about 50% stronger. |
+| `panam_v9_bouncy_0.98.vrm` | **Use this one.** Jiggle about 40% stronger than v8. |
 
 ## What was fixed
 
@@ -47,3 +48,15 @@ Same bones as v7, built again from v6 with looser springs so the app's maximum s
 - Breasts: stiffness 0.6 -> 0.35, drag 0.3 -> 0.18. Glutes: stiffness 0.8 -> 0.5, drag 0.4 -> 0.25.
 - Bone influence 0.85 -> 0.97, reach about 13% wider.
 - Measured peak swing in a bounce test: ~50% more than v7. Rest pose still unchanged.
+
+## v9: bounciest (0.98)
+
+Same bones again, looser springs: breasts stiffness 0.22 / drag 0.12, glutes stiffness 0.32 / drag 0.17.
+
+Bounciness = peak breast swing in the same bounce test, in radians from rest (finer sampling than the v8 note):
+
+| Version | Bounciness |
+|---|---|
+| v7 | ~0.39 |
+| v8 | 0.70 |
+| v9 | 0.98 |
