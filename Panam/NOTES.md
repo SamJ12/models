@@ -5,6 +5,7 @@
 | File | Status |
 |---|---|
 | `panam_v4_fixed.vrm` | VRM 1.0 (exported from Blender). Clothing overlays renamed so the app's clothing toggles hide them with their piece. |
+| `panam_v6.vrm` | **Use this one.** v4_fixed plus: leotard and jeans no longer clip into the body. |
 
 ## What was fixed
 
@@ -17,6 +18,13 @@ Every overlay material now starts with its piece's name, for example:
 - Gloves, leotard, Pants, Shoes: `<Piece>_dec_stitches1.00x`
 
 Geometry, textures, rig, expressions and spring bones were not changed.
+
+## v6: clipping fixes
+
+- **Leotard**: was sunk up to ~3 cm into the body (mostly back and hips), so skin showed through and it looked torn. Pushed out to sit 3 mm off the skin; its stitch overlay moved with it.
+- **Jeans**: skin poked through at the back pockets, hips and knee pads. Pushed out to sit 4.5 mm off the skin and at least 1.5 mm over the leotard; stitch overlay moved with it. Belt/harness still sits on top.
+- Checked in the standing pose; deep bends in the app may still show a little skin.
+- The shoulder straps ending on the upper back is how the model was made (the jacket normally covers it), not clipping.
 
 ## If a toggle still leaves overlays behind
 
