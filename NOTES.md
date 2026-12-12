@@ -89,3 +89,13 @@ V6_chest with everything she wears (tank top, jean shorts, shoes, jewellery) **p
 
 V7 went through a Blender re-export, which dropped her toon (MToon) materials and re-compressed her textures, so she looked different.
 V8 is **Lucia_toon_V6_chest.glb byte-for-byte**, with only the two bikini pieces (`Bikini - Top`, `Bikini - Bot`) appended on her existing skeleton. Nothing from V6 was changed.
+
+## Lucia_toon_V9_jiggle.glb
+
+V8_bikini with **~50% more chest jiggle**, built into the model (the app's own jiggle slider still works on top of it).
+
+- The app gives plain .glb models fixed spring settings, so the extra movement comes from her bones and skin: the breast tail bones sit 2x closer to `breast_L`/`breast_R` (the spring swings further), the breast pivots sit 2 cm deeper in the chest (more reach), and the partly-weighted skin around each breast follows the breast bones 2x more (capped at full).
+- Body, tank top and bikini top all follow, so clothes move with her.
+- Bind matrices were updated, so her rest pose is unchanged (< 0.001 mm).
+- Measured with the app's own physics code in a bounce test: chest moves 52.9 mm vs 34.9 mm in V8 (+52%).
+- Glutes: the app gives `Glute.*` bones no physics for plain .glb models, so they don't jiggle regardless of the file.
