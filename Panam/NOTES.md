@@ -5,7 +5,8 @@
 | File | Status |
 |---|---|
 | `panam_v4_fixed.vrm` | VRM 1.0 (exported from Blender). Clothing overlays renamed so the app's clothing toggles hide them with their piece. |
-| `panam_v6.vrm` | **Use this one.** v4_fixed plus: leotard and jeans no longer clip into the body. |
+| `panam_v6.vrm` | v4_fixed plus: leotard and jeans no longer clip into the body. |
+| `panam_v7.vrm` | **Use this one.** v6 plus breast and glute jiggle physics. |
 
 ## What was fixed
 
@@ -29,3 +30,11 @@ Geometry, textures, rig, expressions and spring bones were not changed.
 ## If a toggle still leaves overlays behind
 
 Bake the overlay materials into the piece's own texture in Blender so each piece is a single material.
+
+## v7: jiggle physics
+
+Added four jiggle bones, named like Lucia's so the app treats them the same: `breast_L`, `breast_R` (on `DEF-spine.003`) and `Glute.l`, `Glute.r` (on `DEF-spine`), each with a `_end` tip bone.
+
+- Each has a VRM spring (`VRMC_springBone`): breasts stiffness 0.6 / drag 0.3, glutes stiffness 0.8 / drag 0.4, no gravity, so the rest pose is unchanged.
+- Body, leotard, jacket, pants and belt vertices over the chest and seat follow the new bones with a soft falloff, so clothes move with the body.
+- Everything else from v6 is untouched; the old skin weights were kept and the new ones added beside them.
