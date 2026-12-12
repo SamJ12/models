@@ -84,3 +84,8 @@ V6_chest with everything she wears (tank top, jean shorts, shoes, jewellery) **p
 - Bottom lifted ~2.5 cm at the waist; crotch piece moved in close to the body without stretching the print.
 - Bikini texture shrunk to 1024 and its fabric bump map dropped to keep the file small (~22 MB).
 - With the tank top or shorts switched on, parts of the bikini show through them: wear one or the other.
+
+## Lucia_toon_V8_bikini.glb (use this instead of V7)
+
+V7 went through a Blender re-export, which dropped her toon (MToon) materials and re-compressed her textures, so she looked different.
+V8 is **Lucia_toon_V6_chest.glb byte-for-byte**, with only the two bikini pieces (`Bikini - Top`, `Bikini - Bot`) appended on her existing skeleton. Nothing from V6 was changed.
