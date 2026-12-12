@@ -75,3 +75,12 @@ V4 plus an athletic body tweak (`tools/body_shape.py ... 1.0`): glutes slightly 
 ## Lucia_toon_V6_chest.glb
 
 V5 plus a slightly fuller, slightly lifted chest (`tools/chest_shape.py ... 2.0`, max ~5.5 mm). Scales softly outward from each breast centre, front only; the tank top is in the same field, so no clipping.
+
+## Lucia_toon_V7_bikini.glb
+
+V6_chest with everything she wears (tank top, jean shorts, shoes, jewellery) **plus a leopard bikini** (top and bottom) as separate pieces on the same skeleton, so the app can toggle each one.
+
+- Bikini from `GTA_6_Mandy_Bikini.blend`, scaled to her, fitted to her body and skinned to her rig. Cups kept as designed.
+- Bottom lifted ~2.5 cm at the waist; crotch piece moved in close to the body without stretching the print.
+- Bikini texture shrunk to 1024 and its fabric bump map dropped to keep the file small (~22 MB).
+- With the tank top or shorts switched on, parts of the bikini show through them: wear one or the other.
